@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { zipSync, strToU8 } from "fflate";
 import { POST } from "../app/api/analyze/route";
+import { browseRepository, readRepositoryFiles } from "../lib/github";
 import { auraScore, decodeSnapshot, encodeSnapshot, snapshotOf } from "../lib/report";
 import { makeReport, reviewLocally } from "../lib/review";
 import { parseRepository, reviewLimits, sourceProblem } from "../lib/source";
@@ -43,6 +45,28 @@ test("review limits apply to UTF-8 bytes and older snapshots keep working", asyn
   assert.equal(parseRepository("https://github.com/StormDoragon/Code-Aura.git"), "StormDoragon/Code-Aura");
   assert.equal(parseRepository("https://github.com.example.com/StormDoragon/Code-Aura"), null);
   assert.equal(parseRepository("https://other@github.com/StormDoragon/Code-Aura"), null);
+});
+
+test("GitHub rate limits fall back to a bounded public archive", async (context) => {
+  const archive = zipSync({
+    "demo-HEAD/src/demo.ts": strToU8("export const example = true;"),
+    "demo-HEAD/node_modules/generated.ts": strToU8("export {};"),
+    "demo-HEAD/src/binary.ts": new Uint8Array([0, 1, 0]),
+  });
+  context.mock.method(globalThis, "fetch", (url: string) => {
+    if (url.startsWith("https://api.github.com/")) return new Response(null, { status: 429 });
+    assert.equal(url, "https://codeload.github.com/example/demo/zip/HEAD");
+    return new Response(Buffer.from(archive), { status: 200 });
+  });
+  const listed = await browseRepository("example/demo", null, reviewLimits.free);
+  assert.deepEqual(listed.files.map(({ path }) => path), ["src/demo.ts"]);
+  assert.deepEqual(await readRepositoryFiles("example/demo", listed.files, null, reviewLimits.free), [
+    { path: "src/demo.ts", code: "export const example = true;" },
+  ]);
+  await assert.rejects(
+    readRepositoryFiles("example/demo", [{ ...listed.files[0], sha: "0".repeat(40) }], null, reviewLimits.free),
+    /file selection changed/,
+  );
 });
 
 test("AI reviews require explicit selection and a successful quota reservation", async (context) => {

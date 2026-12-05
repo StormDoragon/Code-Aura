@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
+import { unzipSync } from "fflate";
 import { z } from "zod";
 import { readJson, RequestProblem } from "./request";
-import { isSafePath, isSupportedFile, type RepositoryFile, type RepositoryTree, type ReviewLimits, type SourceFile } from "./source";
+import { isSafePath, isSupportedFile, MAX_UPLOAD_CANDIDATES, type RepositoryFile, type RepositoryTree, type ReviewLimits, type SourceFile } from "./source";
 
 const repositoryShape = z.object({ full_name: z.string(), default_branch: z.string() });
 const treeShape = z.object({
@@ -61,7 +63,7 @@ async function githubRequest(path: string, token: string | null, limit: number) 
   }
 }
 
-export async function browseRepository(repository: string, token: string | null, limits: ReviewLimits): Promise<RepositoryTree> {
+async function browseGitHubApi(repository: string, token: string | null, limits: ReviewLimits): Promise<RepositoryTree> {
   const base = "/repos/" + repository;
   const repo = repositoryShape.parse(await githubRequest(base, token, 64 * 1024));
   const revision = encodeURIComponent(repo.default_branch);
@@ -91,16 +93,20 @@ export async function browseRepository(repository: string, token: string | null,
   };
 }
 
-export async function readRepositoryFiles(
+function changedSelection() {
+  return new RequestProblem("The GitHub file selection changed. Browse the repository again and choose the files to review.", 409);
+}
+
+async function readGitHubApiFiles(
   repository: string,
   files: Pick<RepositoryFile, "path" | "sha">[],
   token: string | null,
   limits: ReviewLimits,
 ): Promise<SourceFile[]> {
-  const tree = await browseRepository(repository, token, limits);
+  const tree = await browseGitHubApi(repository, token, limits);
   const visibleFiles = new Map(tree.files.map((file) => [file.path, file.sha]));
   if (files.some(({ path, sha }) => visibleFiles.get(path) !== sha)) {
-    throw new RequestProblem("The GitHub file selection changed. Browse the repository again and choose the files to review.", 409);
+    throw changedSelection();
   }
 
   return Promise.all(files.map(async ({ path, sha }) => {
@@ -118,4 +124,108 @@ export async function readRepositoryFiles(
       throw new RequestProblem("“" + path + "” must be UTF-8 text.");
     }
   }));
+}
+
+async function publicArchive(repository: string, limits: ReviewLimits) {
+  const response = await fetch("https://codeload.github.com/" + repository + "/zip/HEAD", {
+    headers: { "user-agent": "CodeAura" },
+    redirect: "manual",
+    signal: AbortSignal.timeout(12_000),
+    next: { revalidate: 0 },
+  });
+  if (!response.ok || !response.body) throw new Error("Public archive unavailable.");
+  if (Number(response.headers.get("content-length")) > limits.archiveBytes) {
+    await response.body.cancel();
+    throw new Error("Public archive exceeds the upload limit.");
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > limits.archiveBytes) {
+        await reader.cancel();
+        throw new Error("Public archive exceeds the upload limit.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const relative = (path: string) => path.slice(path.indexOf("/") + 1);
+  let selected = 0;
+  let truncated = false;
+  const entries = unzipSync(Buffer.concat(chunks, bytes), {
+    filter({ name, originalSize }) {
+      const path = relative(name);
+      if (!originalSize || originalSize > limits.fileBytes || !isSafePath(path) || !isSupportedFile(path) ||
+        path.split("/").some((part) => generatedFolders.has(part))) return false;
+      if (selected >= MAX_UPLOAD_CANDIDATES) {
+        truncated = true;
+        return false;
+      }
+      selected += 1;
+      return true;
+    },
+  });
+  const files = new Map<string, RepositoryFile & { code: string }>();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  for (const [name, data] of Object.entries(entries)) {
+    if (data.byteLength > limits.fileBytes) continue;
+    try {
+      const path = relative(name);
+      const code = decoder.decode(data);
+      if (code.includes(String.fromCharCode(0))) continue;
+      const sha = createHash("sha1").update("blob " + data.byteLength + String.fromCharCode(0)).update(data).digest("hex");
+      files.set(path, { path, sha, size: data.byteLength, code });
+    } catch {
+      // Archive entries can have a source extension and still contain binary data.
+    }
+  }
+  return { files, truncated };
+}
+
+async function withPublicArchive<T>(
+  api: () => Promise<T>,
+  repository: string,
+  limits: ReviewLimits,
+  fallback: (archive: Awaited<ReturnType<typeof publicArchive>>) => T,
+): Promise<T> {
+  try {
+    return await api();
+  } catch (error) {
+    if (!(error instanceof RequestProblem) || error.status !== 429) throw error;
+    const archive = await publicArchive(repository, limits).catch(() => null);
+    if (!archive) throw error;
+    return fallback(archive);
+  }
+}
+
+export function browseRepository(repository: string, token: string | null, limits: ReviewLimits): Promise<RepositoryTree> {
+  return withPublicArchive(() => browseGitHubApi(repository, token, limits), repository, limits, ({ files, truncated }) => ({
+    repository,
+    branch: "Default branch",
+    truncated,
+    files: Array.from(files.values(), ({ path, sha, size }) => ({ path, sha, size })).sort((a, b) => a.path.localeCompare(b.path)),
+  }));
+}
+
+export function readRepositoryFiles(
+  repository: string,
+  files: Pick<RepositoryFile, "path" | "sha">[],
+  token: string | null,
+  limits: ReviewLimits,
+): Promise<SourceFile[]> {
+  return withPublicArchive(() => readGitHubApiFiles(repository, files, token, limits), repository, limits, (archive) =>
+    files.map(({ path, sha }) => {
+      const file = archive.files.get(path);
+      if (!file || file.sha !== sha) throw changedSelection();
+      return { path, code: file.code };
+    }),
+  );
 }
