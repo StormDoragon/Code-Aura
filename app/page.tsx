@@ -1,8 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowDown, ArrowUpRight, AlignLeft, Braces, GitPullRequest, MessageSquare, Sparkles } from "lucide-react";
+import { ArrowDown, ArrowUpRight, AlignLeft, Braces, GitPullRequest, MessageSquare } from "lucide-react";
 import { Workspace } from "@/components/workspace";
-import { claudeEnabled } from "@/lib/claude";
+import { openAIEnabled } from "@/lib/openai";
+import { currentAccount, sharedAccountsEnabled } from "@/lib/account";
 import { githubConfig, githubToken } from "@/lib/github-session";
 import { auraLabel, auraScore, categories, snapshotOf } from "@/lib/report";
 import { sampleReport } from "@/lib/review";
@@ -19,17 +20,18 @@ const guide = {
 export default async function Home({ searchParams }: { searchParams: Promise<{ github?: string }> }) {
   const { github } = await searchParams;
   const githubStatus = github === "connected" || github === "denied" || github === "error" ? github : undefined;
-  const githubEnabled = Boolean(githubConfig());
-  const githubConnected = githubEnabled && Boolean(await githubToken());
+  const account = await currentAccount();
+  const privateRequiresPro = sharedAccountsEnabled() && !account?.pro;
+  const githubEnabled = !privateRequiresPro && Boolean(githubConfig());
+  const githubConnected = githubEnabled && Boolean(await githubToken(account?.id));
   const score = auraScore(snapshotOf(sampleReport()).scores);
 
   return (
     <main id="main" className="shell home-main">
       <section className="hero" aria-labelledby="hero-title">
         <div className="hero-copy">
-          <div className="eyebrow"><Sparkles size={15} aria-hidden="true" /> Aesthetic code review</div>
-          <h1 id="hero-title">Does your code <em>feel good?</em></h1>
-          <p>See where your code flows, where it feels crowded, and what a small rewrite could do.</p>
+          <h1 id="hero-title">How readable is <em>your code?</em></h1>
+          <p>Paste code, upload files, or pick files from GitHub to get a score out of 100 and specific edits for clarity, naming, comments, and flow.</p>
           <div className="hero-actions">
             <Link href="#workspace" className="button primary">Start a review <ArrowDown size={16} aria-hidden="true" /></Link>
             <Link href="/report/sample" className="button quiet">View sample report <ArrowUpRight size={16} aria-hidden="true" /></Link>
@@ -46,7 +48,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ g
         </Link>
       </section>
 
-      <Workspace ai={claudeEnabled()} githubEnabled={githubEnabled} githubConnected={githubConnected} githubStatus={githubStatus} />
+      <Workspace ai={openAIEnabled()} pro={Boolean(account?.pro)} githubEnabled={githubEnabled} githubConnected={githubConnected} githubStatus={githubStatus} privateRequiresPro={privateRequiresPro} />
 
       <section className="guide" aria-labelledby="guide-title">
         <h2 id="guide-title">What goes into your Aura</h2>

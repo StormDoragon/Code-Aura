@@ -2,17 +2,18 @@
 
 import { useId, useMemo, useState } from "react";
 import { Check, FileCode2, Search } from "lucide-react";
-import { describeBytes, MAX_FILES, MAX_SOURCE_BYTES } from "@/lib/source";
+import { describeBytes, type ReviewLimits } from "@/lib/source";
 
 export type PickableFile = { path: string; size: number };
 
 export function FilePicker({
-  files, selected, onChange, disabled,
+  files, selected, onChange, disabled, limits,
 }: {
   files: PickableFile[];
   selected: string[];
   onChange: (paths: string[]) => void;
   disabled?: boolean;
+  limits: ReviewLimits;
 }) {
   const id = useId();
   const [query, setQuery] = useState("");
@@ -37,8 +38,8 @@ export function FilePicker({
   function pick(paths: string[]) {
     const next = new Set(paths);
     const nextSize = files.reduce((sum, file) => next.has(file.path) ? sum + file.size : sum, 0);
-    if (next.size > MAX_FILES || nextSize > MAX_SOURCE_BYTES) {
-      setNotice("Choose up to " + MAX_FILES + " files and " + MAX_SOURCE_BYTES / 1024 + " KB total per review.");
+    if (next.size > limits.files || nextSize > limits.sourceBytes) {
+      setNotice("Choose up to " + limits.files + " files and " + limits.sourceBytes / 1024 + " KB total per review.");
       return;
     }
 
@@ -62,7 +63,7 @@ export function FilePicker({
         )}
       </div>
       <div className="file-picker-bar">
-        <span>{selected.length} of {MAX_FILES} selected <span className="picker-size">· {describeBytes(size)}</span></span>
+        <span>{selected.length} of {limits.files} selected <span className="picker-size">· {describeBytes(size)}</span></span>
         <div className="inline-actions">
           {shown.length > 0 && <button type="button" className="text-button" onClick={() => pick([...selected, ...shown.map(({ path }) => path)])} disabled={disabled}>Select visible</button>}
           {selected.length > 0 && <button type="button" className="text-button muted" onClick={() => pick([])} disabled={disabled}>Clear</button>}

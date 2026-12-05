@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Link2 } from "lucide-react";
 import { ReportView } from "@/components/report-view";
+import { configuredOrigin } from "@/lib/account";
 import { auraScore, decodeSnapshot } from "@/lib/report";
 
 type Props = { searchParams: Promise<{ s?: string | string[] }> };
@@ -15,7 +16,13 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   const snapshot = await getSnapshot(searchParams);
   const title = snapshot ? auraScore(snapshot.scores) + "/100 · Shared Aura report" : "Shared Aura report";
   const description = "See the scores for cleanliness, naming, comments, and readability flow.";
-  return { title, description, robots: { index: false }, openGraph: { title, description, type: "website" } };
+  const metadataBase = configuredOrigin(process.env.CODEAURA_ORIGIN) ?? new URL("http://localhost:3000");
+  const image = snapshot ? new URL("/share/card?s=" + snapshot.id, metadataBase) : undefined;
+  return {
+    title, description, robots: { index: false },
+    openGraph: { title, description, type: "website", images: image ? [{ url: image, width: 1200, height: 630, alt: title }] : undefined },
+    twitter: { card: "summary_large_image", title, description, images: image ? [{ url: image, alt: title }] : undefined },
+  };
 }
 
 export default async function SharedPage({ searchParams }: Props) {

@@ -7,7 +7,7 @@ import { saveReport } from "@/lib/report-storage";
 import type { ReviewReport } from "@/lib/report";
 import { sampleFile } from "@/lib/sample";
 import {
-  byteLength, MAX_FILES, MAX_SOURCE_BYTES, MAX_UPLOAD_CANDIDATES, parseRepository, sourceProblem,
+  byteLength, FREE_DAILY_AI_REVIEWS, MAX_UPLOAD_CANDIDATES, parseRepository, PRO_DAILY_AI_REVIEWS, reviewLimits, sourceProblem,
   type RepositoryTree, type ReviewInput, type SourceFile,
 } from "@/lib/source";
 import { GitHubPanel, PastePanel, UploadPanel, type Draft } from "./input-panels";
@@ -21,20 +21,23 @@ const tabs = [
 type Tab = (typeof tabs)[number]["id"];
 
 async function responseJson<T>(response: Response): Promise<T> {
-  const result = await response.json();
+  const result = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(typeof result.error === "string" ? result.error : "The request did not complete. Try again in a moment.");
+    throw new Error(typeof result?.error === "string" ? result.error : "The request did not complete. Try again in a moment.");
   }
+  if (!result) throw new Error("The server sent an unreadable response. Try again in a moment.");
   return result as T;
 }
 
 export function Workspace({
-  ai, githubEnabled, githubConnected, githubStatus,
+  ai, pro, githubEnabled, githubConnected, githubStatus, privateRequiresPro,
 }: {
   ai: boolean;
+  pro: boolean;
   githubEnabled: boolean;
   githubConnected: boolean;
   githubStatus?: "connected" | "denied" | "error";
+  privateRequiresPro: boolean;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>(githubStatus ? "github" : "paste");
@@ -54,11 +57,14 @@ export function Workspace({
   const [busy, setBusy] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
+  const [useAI, setUseAI] = useState(false);
+  const [save, setSave] = useState(pro);
   const nextDraft = useRef(1);
   const activeRequest = useRef<AbortController | null>(null);
   const activeBrowse = useRef<AbortController | null>(null);
   const draft = drafts.find(({ id }) => id === active) ?? drafts[0];
   const { files: uploads, selected: uploadSelection } = imported;
+  const limits = pro ? reviewLimits.pro : reviewLimits.free;
 
   useEffect(() => () => {
     activeRequest.current?.abort();
@@ -81,7 +87,7 @@ export function Workspace({
   }
 
   function addDraft(source: SourceFile) {
-    if (drafts.length >= MAX_FILES) return;
+    if (drafts.length >= limits.files) return;
     const id = nextDraft.current++;
     setDrafts((files) => [...files, { id, ...source }]);
     setActive(id);
@@ -114,7 +120,7 @@ export function Workspace({
     for (let number = 2; names.has(sample.path); number += 1) sample.path = "checkout-sample-" + number + ".ts";
     if (replaceEmpty) {
       editDraft(sample);
-    } else if (drafts.length < MAX_FILES) {
+    } else if (drafts.length < limits.files) {
       addDraft(sample);
     } else {
       setError("Remove a file or open the sample report to review the example.");
@@ -133,7 +139,7 @@ export function Workspace({
       let total = 0;
       for (const file of combined.values()) {
         const size = byteLength(file.code);
-        if (wanted.has(file.path) && picks.length < MAX_FILES && total + size <= MAX_SOURCE_BYTES) {
+        if (wanted.has(file.path) && picks.length < limits.files && total + size <= limits.sourceBytes) {
           picks.push(file.path);
           total += size;
         }
@@ -164,7 +170,7 @@ export function Workspace({
       const response = await fetch("/api/github/tree?" + params, { signal: controller.signal });
       setTree(await responseJson<RepositoryTree>(response));
     } catch (error) {
-      if (!controller.signal.aborted) setError(error instanceof Error ? error.message : "GitHub could not return the file list.");
+      if (!controller.signal.aborted) setError(error instanceof TypeError ? "Couldn’t reach CodeAura to browse GitHub. Check your connection and try again." : error instanceof Error ? error.message : "GitHub could not return the file list.");
     } finally {
       activeBrowse.current = null;
       setBrowsing(false);
@@ -204,7 +210,7 @@ export function Workspace({
     if (activeRequest.current || browsing || tab === "github" && disconnecting) return;
     const payload = input();
     if (!payload) return;
-    const issue = payload.mode === "files" ? sourceProblem(payload.files) : null;
+    const issue = payload.mode === "files" ? sourceProblem(payload.files, limits) : null;
     if (issue) {
       setError(issue);
       return;
@@ -219,14 +225,14 @@ export function Workspace({
       const response = await fetch("/api/analyze", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ...payload, reviewer: ai && useAI ? "ai" : "built-in", save: pro && save }),
         signal: controller.signal,
       });
       const report = await responseJson<ReviewReport>(response);
       saveReport(report);
       router.push("/report");
     } catch (error) {
-      if (!controller.signal.aborted) setError(error instanceof Error ? error.message : "The review did not complete. Try again.");
+      if (!controller.signal.aborted) setError(error instanceof TypeError ? "Couldn’t reach CodeAura. Check your connection and try again." : error instanceof Error ? error.message : "The review did not complete. Try again.");
     } finally {
       activeRequest.current = null;
       setBusy(false);
@@ -243,7 +249,7 @@ export function Workspace({
           <h2 id="workspace-title">Review your code</h2>
           <p>Start with a snippet, a set of files, or a GitHub repository.</p>
         </div>
-        <span className="workspace-limit">Up to {MAX_FILES} files per review</span>
+        <span className="workspace-limit">Up to {limits.files} files per review</span>
       </div>
       <form className="workspace-card" onSubmit={analyze} aria-busy={busy}>
         <div className="input-tabs" role="tablist" aria-label="Code source">
@@ -270,7 +276,7 @@ export function Workspace({
             <PastePanel
               files={drafts} current={draft} setCurrent={setActive} edit={editDraft}
               add={() => addDraft({ path: "snippet-" + nextDraft.current + ".ts", code: "" })}
-              remove={removeDraft} loadSample={loadSample} disabled={busy}
+              remove={removeDraft} loadSample={loadSample} disabled={busy} limits={limits}
             />
           )}
           {tab === "upload" && (
@@ -278,7 +284,7 @@ export function Workspace({
               files={uploads.map(({ path, code }) => ({ path, size: byteLength(code) }))}
               selected={uploadSelection} onFiles={addUploads}
               onSelect={(selected) => { setImported((state) => ({ ...state, selected })); setError(""); }}
-              disabled={busy}
+              disabled={busy} limits={limits}
             />
           )}
           {tab === "github" && (
@@ -293,10 +299,18 @@ export function Workspace({
               onSelect={(paths) => { setRepoSelection(paths); setError(""); }}
               onBrowse={() => void browse()} browsing={browsing}
               enabled={githubEnabled} connected={connected} onDisconnect={() => void disconnect()}
-              authNotice={authNotice} disabled={busy || disconnecting}
+              authNotice={authNotice} disabled={busy || disconnecting} limits={limits} privateRequiresPro={privateRequiresPro}
             />
           )}
         </div>
+        {(ai || pro) && <div className="review-options">
+          {ai && <label><input type="checkbox" checked={useAI} disabled={busy} onChange={(event) => setUseAI(event.target.checked)} />
+            Use OpenAI ({pro ? PRO_DAILY_AI_REVIEWS : FREE_DAILY_AI_REVIEWS} reviews per day)
+          </label>}
+          {pro && <label><input type="checkbox" checked={save} disabled={busy} onChange={(event) => setSave(event.target.checked)} />
+            Save report to my account
+          </label>}
+        </div>}
         {error && <div className="form-error" role="alert">{error}</div>}
         {busy && (
           <div className="review-progress" role="status">
@@ -305,7 +319,7 @@ export function Workspace({
           </div>
         )}
         <div className="workspace-footer">
-          <p><LockKeyhole size={15} aria-hidden="true" /> {ai ? "Claude reviews the code you submit." : "Your code stays with this CodeAura instance."}</p>
+          <p><LockKeyhole size={15} aria-hidden="true" /> {ai && useAI ? "OpenAI receives the files you select." : "The built-in reviewer runs on CodeAura."}</p>
           <button className="button primary analyze-button" type="submit" disabled={!canReview || busy || browsing || tab === "github" && disconnecting}>
             <Sparkles size={17} aria-hidden="true" /> {busy ? "Reading code…" : "Analyze Aura"} <ArrowRight size={16} aria-hidden="true" />
           </button>
