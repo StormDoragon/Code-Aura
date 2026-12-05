@@ -100,11 +100,11 @@ function Feedback({ report }: { report: ReviewReport }) {
   );
 }
 
-export function ReportView({ report, snapshot: shared }: { report?: ReviewReport; snapshot?: Snapshot }) {
+export function ReportView({ report, snapshot: shared, savedId }: { report?: ReviewReport; snapshot?: Snapshot; savedId?: string }) {
   const snapshot = report ? snapshotOf(report) : shared;
   if (!snapshot) return null;
   const title = report?.mode === "sample" ? "Sample Aura report" : report ? "Your Aura report" : "Shared Aura report";
-  const mode = report?.mode === "claude" ? "Claude review" : report ? "Built-in review" : "Shared scores";
+  const mode = report?.mode === "openai" ? "OpenAI review" : report?.mode === "claude" ? "Claude review" : report ? "Built-in review" : "Shared scores";
 
   return (
     <main className="shell report-main" id="main">
@@ -132,6 +132,10 @@ export function ReportView({ report, snapshot: shared }: { report?: ReviewReport
       )}
       <div className="report-end">
         <Link href="/#workspace" className="button secondary">Start a review <ArrowUpRight size={16} aria-hidden="true" /></Link>
+        {savedId && <form action="/api/account/history/delete" method="post">
+          <input type="hidden" name="id" value={savedId} />
+          <button className="button quiet" type="submit">Remove saved review</button>
+        </form>}
       </div>
     </main>
   );

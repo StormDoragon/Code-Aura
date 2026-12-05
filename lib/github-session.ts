@@ -36,7 +36,7 @@ export function githubConfig() {
 }
 
 type GitHubConfig = NonNullable<ReturnType<typeof githubConfig>>;
-type Ticket = { value: string; expires: number; verifier?: string };
+type Ticket = { value: string; expires: number; verifier?: string; accountId?: string };
 
 function seal(ticket: Ticket, cookie: string, config: GitHubConfig) {
   const iv = randomBytes(12);
@@ -71,10 +71,11 @@ export function setTicket(
   value: string,
   lifetime: number,
   verifier?: string,
+  accountId?: string,
 ) {
   response.cookies.set({
     name: cookie,
-    value: seal({ value, expires: Date.now() + lifetime * 1000, verifier }, cookie, config),
+    value: seal({ value, expires: Date.now() + lifetime * 1000, verifier, accountId }, cookie, config),
     httpOnly: true,
     sameSite: "lax",
     secure: config.secure,
@@ -83,16 +84,17 @@ export function setTicket(
   });
 }
 
-export function createGitHubState(response: NextResponse, config: GitHubConfig, state: string, verifier: string) {
-  setTicket(response, githubStateCookie, config, state, stateLifetime, verifier);
+export function createGitHubState(response: NextResponse, config: GitHubConfig, state: string, verifier: string, accountId?: string) {
+  setTicket(response, githubStateCookie, config, state, stateLifetime, verifier, accountId);
 }
 
 export async function readTicket(cookie: string, config: GitHubConfig) {
   return unseal((await cookies()).get(cookie)?.value, cookie, config);
 }
 
-export async function githubToken() {
+export async function githubToken(accountId?: string) {
   const config = githubConfig();
   if (!config) return null;
-  return (await readTicket(githubSessionCookie, config))?.value ?? null;
+  const ticket = await readTicket(githubSessionCookie, config);
+  return ticket?.accountId === accountId ? ticket?.value ?? null : null;
 }

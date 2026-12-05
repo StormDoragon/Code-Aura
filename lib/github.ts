@@ -1,7 +1,6 @@
 import { z } from "zod";
-import { githubToken } from "./github-session";
 import { readJson, RequestProblem } from "./request";
-import { isSafePath, isSupportedFile, MAX_FILE_BYTES, type RepositoryFile, type RepositoryTree, type SourceFile } from "./source";
+import { isSafePath, isSupportedFile, type RepositoryFile, type RepositoryTree, type ReviewLimits, type SourceFile } from "./source";
 
 const repositoryShape = z.object({ full_name: z.string(), default_branch: z.string() });
 const treeShape = z.object({
@@ -22,12 +21,13 @@ async function githubRequest(path: string, token: string | null, limit: number) 
   const headers = {
     accept: "application/vnd.github+json",
     "x-github-api-version": "2022-11-28",
+    "user-agent": "CodeAura",
   };
 
   const get = (auth: string | null) =>
     fetch("https://api.github.com" + path, {
       headers: auth ? { ...headers, authorization: "Bearer " + auth } : headers,
-      cache: "no-store",
+      next: { revalidate: 0 },
       redirect: "error",
       signal: AbortSignal.timeout(8000),
     });
@@ -36,7 +36,8 @@ async function githubRequest(path: string, token: string | null, limit: number) 
   try {
     response = await get(token);
     if (token && [401, 403, 404].includes(response.status)) response = await get(null);
-  } catch {
+  } catch (error) {
+    console.warn("GitHub request failed", error instanceof Error ? error.name : "UnknownError");
     throw new RequestProblem("GitHub did not respond. Try again in a moment.", 502);
   }
 
@@ -60,8 +61,7 @@ async function githubRequest(path: string, token: string | null, limit: number) 
   }
 }
 
-export async function browseRepository(repository: string): Promise<RepositoryTree> {
-  const token = await githubToken();
+export async function browseRepository(repository: string, token: string | null, limits: ReviewLimits): Promise<RepositoryTree> {
   const base = "/repos/" + repository;
   const repo = repositoryShape.parse(await githubRequest(base, token, 64 * 1024));
   const revision = encodeURIComponent(repo.default_branch);
@@ -73,7 +73,7 @@ export async function browseRepository(repository: string): Promise<RepositoryTr
       file.type !== "blob" ||
       file.mode === "120000" ||
       !file.size ||
-      file.size > MAX_FILE_BYTES ||
+      file.size > limits.fileBytes ||
       !isSafePath(file.path) ||
       !isSupportedFile(file.path) ||
       file.path.split("/").some((part) => generatedFolders.has(part))
@@ -94,14 +94,20 @@ export async function browseRepository(repository: string): Promise<RepositoryTr
 export async function readRepositoryFiles(
   repository: string,
   files: Pick<RepositoryFile, "path" | "sha">[],
+  token: string | null,
+  limits: ReviewLimits,
 ): Promise<SourceFile[]> {
-  const token = await githubToken();
+  const tree = await browseRepository(repository, token, limits);
+  const visibleFiles = new Map(tree.files.map((file) => [file.path, file.sha]));
+  if (files.some(({ path, sha }) => visibleFiles.get(path) !== sha)) {
+    throw new RequestProblem("The GitHub file selection changed. Browse the repository again and choose the files to review.", 409);
+  }
 
   return Promise.all(files.map(async ({ path, sha }) => {
-    const response = await githubRequest("/repos/" + repository + "/git/blobs/" + sha, token, MAX_FILE_BYTES * 2);
+    const response = await githubRequest("/repos/" + repository + "/git/blobs/" + sha, token, limits.fileBytes * 2);
     const blob = blobShape.parse(response);
 
-    if (blob.size > MAX_FILE_BYTES) {
+    if (blob.size > limits.fileBytes) {
       throw new RequestProblem("“" + path + "” is over the per-file size limit.", 413);
     }
 

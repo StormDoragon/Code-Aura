@@ -1,4 +1,4 @@
-import { languages, MAX_FILES, type Language } from "./source";
+import { languages, reviewLimits, type Language } from "./source";
 
 export const categories = [
   { key: "cleanliness", label: "Cleanliness", weight: 30, color: "#c3a7ff" },
@@ -33,7 +33,7 @@ export type ReviewBody = {
 export type ReviewReport = ReviewBody & {
   id: string;
   createdAt: string;
-  mode: "built-in" | "claude" | "sample";
+  mode: "built-in" | "claude" | "openai" | "sample";
   notice?: string;
   files: { path: string; language: Language; lines: number }[];
 };
@@ -126,7 +126,7 @@ export function decodeSnapshot(encoded: string): Snapshot | null {
       !Number.isFinite(Date.parse(createdAt)) ||
       !Number.isInteger(fileCount) ||
       fileCount < 1 ||
-      fileCount > MAX_FILES ||
+      fileCount > reviewLimits.pro.files ||
       !validScore(cleanliness) ||
       !validScore(naming) ||
       !validScore(comments) ||

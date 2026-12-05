@@ -7,7 +7,7 @@ import { auraColor, auraLabel, auraScore, encodeSnapshot, formatReportDate, type
 import { reportHistory } from "@/lib/report-storage";
 import { languages } from "@/lib/source";
 
-export function HistoryView() {
+export function HistoryView({ saved, message }: { saved?: { id: string; score: Snapshot }[]; message?: string }) {
   const [history, setHistory] = useState<Snapshot[] | null>(null);
   useEffect(() => {
     setHistory(reportHistory());
@@ -21,23 +21,18 @@ export function HistoryView() {
       </div>
       <div className="report-title">
         <h1>Aura history</h1>
-        <p>Recent scores saved in this browser.</p>
       </div>
+      {message && <p className="report-notice" role="status">{message}</p>}
+      {saved && <section className="report-section" aria-label="Saved to your account">
+        <div className="section-heading"><h2>Saved to your account</h2></div>
+        {saved.length ? <ul className="history-list">
+          {saved.map(({ id, score }) => <HistoryRow key={id} snapshot={score} href={"/history/" + id} />)}
+        </ul> : <p className="field-note">Saved reviews will appear here.</p>}
+      </section>}
+      <div className="section-heading"><h2>Recent scores on this browser</h2></div>
       {history?.length ? (
         <ul className="history-list">
-          {history.map((snapshot) => {
-            const score = auraScore(snapshot.scores);
-            return (
-              <li key={snapshot.id}>
-                <Link href={"/share?s=" + encodeSnapshot(snapshot)} className="history-row">
-                  <span className="history-score" style={{ "--aura-color": auraColor(score) } as CSSProperties}>{score}</span>
-                  <span className="history-label"><strong>{auraLabel(score)}</strong><span>{snapshot.fileCount} {snapshot.fileCount === 1 ? "file" : "files"} · {snapshot.languages.map((language) => languages[language].label).join(", ")}</span></span>
-                  <time dateTime={snapshot.createdAt}>{formatReportDate(snapshot.createdAt)}</time>
-                  <ArrowUpRight size={17} aria-hidden="true" />
-                </Link>
-              </li>
-            );
-          })}
+          {history.map((snapshot) => <HistoryRow key={snapshot.id} snapshot={snapshot} href={"/share?s=" + encodeSnapshot(snapshot)} />)}
         </ul>
       ) : (
         <div className="history-empty">
@@ -47,5 +42,19 @@ export function HistoryView() {
         </div>
       )}
     </main>
+  );
+}
+
+function HistoryRow({ snapshot, href }: { snapshot: Snapshot; href: string }) {
+  const score = auraScore(snapshot.scores);
+  return (
+    <li>
+      <Link href={href} className="history-row">
+        <span className="history-score" style={{ "--aura-color": auraColor(score) } as CSSProperties}>{score}</span>
+        <span className="history-label"><strong>{auraLabel(score)}</strong><span>{snapshot.fileCount} {snapshot.fileCount === 1 ? "file" : "files"} · {snapshot.languages.map((language) => languages[language].label).join(", ")}</span></span>
+        <time dateTime={snapshot.createdAt}>{formatReportDate(snapshot.createdAt)}</time>
+        <ArrowUpRight size={17} aria-hidden="true" />
+      </Link>
+    </li>
   );
 }

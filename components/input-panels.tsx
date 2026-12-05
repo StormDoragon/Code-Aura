@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Code2, FileCode2, FileUp, GitBranch, Github, LoaderCircle, Plus, RotateCcw, UploadCloud, X } from "lucide-react";
-import { languages, languageFor, MAX_ARCHIVE_BYTES, MAX_FILE_BYTES, MAX_FILES, type RepositoryTree, type SourceFile } from "@/lib/source";
+import { languages, languageFor, type RepositoryTree, type ReviewLimits, type SourceFile } from "@/lib/source";
 import { readUploads } from "@/lib/uploads";
 import { CodeSurface } from "./code-surface";
 import { FilePicker, type PickableFile } from "./file-picker";
@@ -10,7 +10,7 @@ import { FilePicker, type PickableFile } from "./file-picker";
 export type Draft = SourceFile & { id: number };
 
 export function PastePanel({
-  files, current, setCurrent, edit, add, remove, loadSample, disabled,
+  files, current, setCurrent, edit, add, remove, loadSample, disabled, limits,
 }: {
   files: Draft[];
   current: Draft;
@@ -20,6 +20,7 @@ export function PastePanel({
   remove: (id: number) => void;
   loadSample: () => void;
   disabled: boolean;
+  limits: ReviewLimits;
 }) {
   const lines = current.code ? current.code.trimEnd().split(/\r\n?|\n/).length : 0;
 
@@ -42,7 +43,7 @@ export function PastePanel({
               )}
             </div>
           ))}
-          <button type="button" className="icon-button" aria-label="Add a file" title="Add a file" onClick={add} disabled={disabled || files.length >= MAX_FILES}>
+          <button type="button" className="icon-button" aria-label="Add a file" title="Add a file" onClick={add} disabled={disabled || files.length >= limits.files}>
             <Plus size={17} />
           </button>
         </div>
@@ -60,13 +61,14 @@ export function PastePanel({
 }
 
 export function UploadPanel({
-  files, selected, onFiles, onSelect, disabled,
+  files, selected, onFiles, onSelect, disabled, limits,
 }: {
   files: PickableFile[];
   selected: string[];
   onFiles: (files: SourceFile[]) => void;
   onSelect: (paths: string[]) => void;
   disabled: boolean;
+  limits: ReviewLimits;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const depth = useRef(0);
@@ -80,7 +82,7 @@ export function UploadPanel({
     setBusy(true);
     setNote("");
     try {
-      const { files, skipped } = await readUploads(list);
+      const { files, skipped } = await readUploads(list, limits);
       if (files.length) onFiles(files);
       if (!files.length) {
         setNote("No readable source files found. Choose a supported text file or ZIP within the size limits.");
@@ -116,7 +118,7 @@ export function UploadPanel({
         <span className="drop-icon"><UploadCloud size={24} aria-hidden="true" /></span>
         <div>
           <h3>Drop your files here</h3>
-          <p>Source files up to {MAX_FILE_BYTES / 1024} KB each or a ZIP up to {MAX_ARCHIVE_BYTES / 1024 / 1024} MB.</p>
+          <p>Source files up to {limits.fileBytes / 1024} KB each or a ZIP up to {limits.archiveBytes / 1024 / 1024} MB.</p>
         </div>
         <input
           ref={input}
@@ -136,14 +138,14 @@ export function UploadPanel({
         </button>
       </div>
       {note && <p className="field-note" role="status">{note}</p>}
-      {files.length > 0 && <FilePicker files={files} selected={selected} onChange={onSelect} disabled={disabled || busy} />}
+      {files.length > 0 && <FilePicker files={files} selected={selected} onChange={onSelect} disabled={disabled || busy} limits={limits} />}
     </div>
   );
 }
 
 export function GitHubPanel({
   repository, setRepository, tree, selected, onSelect, onBrowse, browsing,
-  enabled, connected, onDisconnect, authNotice, disabled,
+  enabled, connected, onDisconnect, authNotice, disabled, limits, privateRequiresPro,
 }: {
   repository: string;
   setRepository: (value: string) => void;
@@ -157,6 +159,8 @@ export function GitHubPanel({
   onDisconnect: () => void;
   authNotice?: string;
   disabled: boolean;
+  limits: ReviewLimits;
+  privateRequiresPro: boolean;
 }) {
   return (
     <div className="github-panel">
@@ -193,14 +197,14 @@ export function GitHubPanel({
           {browsing && <LoaderCircle className="spinner" size={16} />} {browsing ? "Browsing…" : "Browse repository"}
         </button>
       </div>
-      {!enabled && <p className="field-note">Public repositories are available. Private repositories require GitHub App setup.</p>}
+      {!enabled && <p className="field-note">{privateRequiresPro ? "Private repositories are available with Pro." : "Public repositories are available. Private repositories require the CodeAura GitHub App."}</p>}
       {enabled && !connected && <p className="field-note">Connect GitHub to browse private repositories available to CodeAura.</p>}
       {tree && (
         <>
           <div className="repo-branch"><GitBranch size={15} /> <strong>{tree.repository}</strong><span>{tree.branch}</span></div>
           {tree.truncated && <p className="field-note">Showing the available files from GitHub’s limited listing.</p>}
           {tree.files.length > 0
-            ? <FilePicker key={tree.repository + tree.branch} files={tree.files} selected={selected} onChange={onSelect} disabled={disabled || browsing} />
+            ? <FilePicker key={tree.repository + tree.branch} files={tree.files} selected={selected} onChange={onSelect} disabled={disabled || browsing} limits={limits} />
             : <p className="field-note">No supported source files fit the file size limit on this branch.</p>}
         </>
       )}

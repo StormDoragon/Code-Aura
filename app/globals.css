@@ -104,6 +104,19 @@ svg { flex-shrink: 0; }
 .site-footer { margin-top: auto; border-top: 1px solid #211c2b; color: var(--muted); }
 .footer-inner { min-height: 75px; display: flex; justify-content: space-between; align-items: center; gap: 18px; font-size: 13px; }
 .footer-inner > * { gap: 8px; }
+.footer-links { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+.footer-links a { display: inline-flex; align-items: center; gap: 4px; padding: 6px 3px; }
+.information { width: min(100% - 36px, 760px); margin: 0 auto; padding: 64px 0 72px; flex: 1; }
+.information h1 { font-family: var(--font-display); font-size: clamp(44px, 9vw, 72px); font-weight: 400; line-height: 1; margin: 0 0 20px; }
+.information h2 { font-size: 19px; margin: 28px 0 9px; }
+.information p, .information li { color: var(--secondary); line-height: 1.65; }
+.information p a { text-decoration: underline; text-underline-offset: 3px; }
+.pricing-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 16px; margin-top: 26px; }
+.pricing-plan { border: 1px solid var(--line); border-radius: 16px; padding: 24px; background: #17121f; display: flex; flex-direction: column; }
+.pricing-plan h2 { margin-top: 0; }
+.pricing-plan ul { padding-inline-start: 19px; margin: 14px 0 24px; flex: 1; }
+.pricing-plan li + li { margin-top: 6px; }
+.pricing-plan .button { align-self: flex-start; }
 
 .button {
   display: inline-flex;
@@ -353,6 +366,9 @@ svg { flex-shrink: 0; }
   background: #191521;
 }
 .workspace-footer > p { display: flex; gap: 7px; align-items: center; color: var(--muted); font-size: 12px; }
+.review-options { display: flex; flex-wrap: wrap; gap: 12px 24px; padding: 10px 15px; }
+.review-options label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.review-options input { accent-color: var(--accent); }
 .analyze-button { min-width: 162px; }
 .form-error, .report-notice { margin: 0 16px 14px; padding: 10px 12px; border-radius: 8px; background: #302238; color: #f0c5d9; border: 1px solid #51354c; font-size: 13px; }
 .review-progress { display: flex; flex-direction: column; gap: 7px; margin: 0 16px 14px; color: var(--accent); font-size: 12px; }

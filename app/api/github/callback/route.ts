@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { githubConfig, githubSessionCookie, githubStateCookie, readTicket, sessionLifetime, setTicket } from "@/lib/github-session";
+import { currentAccount, sharedAccountsEnabled } from "@/lib/account";
 
 const tokenShape = z.object({
   access_token: z.string().min(1).max(512),
@@ -30,6 +31,8 @@ export async function GET(request: Request) {
   if (!code || !ticket?.verifier || !state || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
     return redirect("error");
   }
+  const account = await currentAccount();
+  if (ticket.accountId !== account?.id || (sharedAccountsEnabled() && !account?.pro)) return redirect("error");
 
   try {
     const response = await fetch("https://github.com/login/oauth/access_token", {
@@ -50,7 +53,7 @@ export async function GET(request: Request) {
     if (!response.ok) return redirect("error");
     const token = tokenShape.parse(await response.json());
     const result = redirect("connected");
-    setTicket(result, githubSessionCookie, config, token.access_token, Math.min(sessionLifetime, token.expires_in ?? sessionLifetime));
+    setTicket(result, githubSessionCookie, config, token.access_token, Math.min(sessionLifetime, token.expires_in ?? sessionLifetime), undefined, account?.id);
     return result;
   } catch {
     return redirect("error");
