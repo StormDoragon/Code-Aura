@@ -46,7 +46,7 @@ export async function GET(request: Request) {
         code_verifier: ticket.verifier,
       }),
       cache: "no-store",
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(10_000),
     });
 

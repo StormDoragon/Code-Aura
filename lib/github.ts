@@ -28,7 +28,7 @@ async function githubRequest(path: string, token: string | null, limit: number) 
     fetch("https://api.github.com" + path, {
       headers: auth ? { ...headers, authorization: "Bearer " + auth } : headers,
       next: { revalidate: 0 },
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(8000),
     });
 

@@ -31,7 +31,7 @@ export async function callAccountService<T>(body: Record<string, string | number
     headers: { authorization: "Bearer " + service.secret, "content-type": "application/json" },
     body: JSON.stringify(body),
     cache: "no-store",
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(5000),
   });
   const messages: Record<number, string> = {

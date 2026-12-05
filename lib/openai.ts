@@ -78,7 +78,7 @@ export async function reviewWithOpenAI(files: SourceFile[], body: string): Promi
     },
     body,
     cache: "no-store",
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(35_000),
   });
 
