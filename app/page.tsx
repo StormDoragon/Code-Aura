@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowDown, ArrowUpRight, AlignLeft, Braces, GitPullRequest, MessageSquare } from "lucide-react";
 import { Workspace } from "@/components/workspace";
-import { openAIEnabled } from "@/lib/openai";
+import { claudeEnabled } from "@/lib/claude";
 import { currentAccount, sharedAccountsEnabled } from "@/lib/account";
 import { githubConfig, githubToken } from "@/lib/github-session";
 import { auraLabel, auraScore, categories, snapshotOf } from "@/lib/report";
@@ -48,7 +48,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ g
         </Link>
       </section>
 
-      <Workspace ai={openAIEnabled()} pro={Boolean(account?.pro)} githubEnabled={githubEnabled} githubConnected={githubConnected} githubStatus={githubStatus} privateRequiresPro={privateRequiresPro} />
+      <Workspace ai={claudeEnabled()} pro={Boolean(account?.pro)} githubEnabled={githubEnabled} githubConnected={githubConnected} githubStatus={githubStatus} privateRequiresPro={privateRequiresPro} />
 
       <section className="guide" aria-labelledby="guide-title">
         <h2 id="guide-title">What goes into your Aura</h2>

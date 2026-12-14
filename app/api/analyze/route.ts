@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { callAccountService, currentAccount, sharedAccountsEnabled } from "@/lib/account";
 import { reserveReview } from "@/lib/ai-quota";
-import { openAIEnabled, openAIRequest, reviewWithOpenAI } from "@/lib/openai";
+import { claudeEnabled, claudeRequest, reviewWithClaude } from "@/lib/claude";
 import { readRepositoryFiles } from "@/lib/github";
 import { githubToken } from "@/lib/github-session";
 import { problemResponse, readJson, RequestProblem } from "@/lib/request";
@@ -58,14 +58,14 @@ export async function POST(request: Request) {
     let notice: string | undefined;
     let report: ReviewReport | undefined;
     if (input.reviewer === "ai") {
-      if (openAIEnabled()) {
-        const { body, charge } = openAIRequest(files);
+      if (claudeEnabled()) {
+        const { body, charge } = claudeRequest(files);
         const reservation = await reserveReview(request.headers, account, charge);
         if (reservation === "allowed") {
           try {
-            report = makeReport(files, await reviewWithOpenAI(files, body), "openai");
+            report = makeReport(files, await reviewWithClaude(files, body), "claude");
           } catch {
-            notice = "OpenAI couldn’t finish this review. Your built-in report is ready.";
+            notice = "Claude couldn’t finish this review. Your built-in report is ready.";
           }
         } else if (reservation === "daily") {
           notice = "You’ve used today’s AI reviews. They reset at midnight UTC. Your built-in report is ready.";

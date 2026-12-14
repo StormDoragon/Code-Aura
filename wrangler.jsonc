@@ -1,0 +1,31 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "codeaura",
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-12-14",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "CODEAURA_RUNTIME": "cloudflare",
+    "CODEAURA_AI_ENABLED": "0",
+    "CODEAURA_SHARED_ACCOUNTS": "0",
+    "CODEAURA_TRUSTED_IP_HEADER": "cf-connecting-ip"
+    // Add your public address before deploying, with https and no trailing slash:
+    // "CODEAURA_ORIGIN": "https://codeaura.example.com"
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "AI_QUOTA", "class_name": "AiQuota" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["AiQuota"] }
+  ]
+}
