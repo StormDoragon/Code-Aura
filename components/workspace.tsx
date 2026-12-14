@@ -305,7 +305,7 @@ export function Workspace({
         </div>
         {(ai || pro) && <div className="review-options">
           {ai && <label><input type="checkbox" checked={useAI} disabled={busy} onChange={(event) => setUseAI(event.target.checked)} />
-            Use OpenAI ({pro ? PRO_DAILY_AI_REVIEWS : FREE_DAILY_AI_REVIEWS} reviews per day)
+            Use Claude ({pro ? PRO_DAILY_AI_REVIEWS : FREE_DAILY_AI_REVIEWS} reviews per day)
           </label>}
           {pro && <label><input type="checkbox" checked={save} disabled={busy} onChange={(event) => setSave(event.target.checked)} />
             Save report to my account
@@ -319,7 +319,7 @@ export function Workspace({
           </div>
         )}
         <div className="workspace-footer">
-          <p><LockKeyhole size={15} aria-hidden="true" /> {ai && useAI ? "OpenAI receives the files you select." : "The built-in reviewer runs on CodeAura."}</p>
+          <p><LockKeyhole size={15} aria-hidden="true" /> {ai && useAI ? "Claude receives the files you select." : "The built-in reviewer runs on CodeAura."}</p>
           <button className="button primary analyze-button" type="submit" disabled={!canReview || busy || browsing || tab === "github" && disconnecting}>
             <Sparkles size={17} aria-hidden="true" /> {busy ? "Reading code…" : "Analyze Aura"} <ArrowRight size={16} aria-hidden="true" />
           </button>

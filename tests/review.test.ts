@@ -73,7 +73,7 @@ test("AI reviews require explicit selection and a successful quota reservation",
   const env = {
     VIBEBOARD_ORIGIN: "https://account.example.com",
     CODEAURA_SERVICE_SECRET: "test-verification-secret-never-used-in-production",
-    OPENAI_API_KEY: "synthetic-test-credential",
+    ANTHROPIC_API_KEY: "synthetic-test-credential",
     CODEAURA_TRUSTED_IP_HEADER: "cf-connecting-ip",
     CODEAURA_AI_ENABLED: "1",
   };
@@ -95,11 +95,20 @@ test("AI reviews require explicit selection and a successful quota reservation",
       assert.equal(reservation.dailyLimit, 3);
       assert.match(reservation.visitor, /^[A-Za-z0-9_-]{43}$/);
       assert.ok(reservation.charge > 0 && reservation.charge < 10_000_000_000);
+      assert.equal(Number.isInteger(reservation.charge), true);
       return outcome === "failed" ? new Response(null, { status: 503 }) : Response.json({ result: outcome });
     }
-    assert.equal(String(url), "https://api.openai.com/v1/chat/completions");
-    assert.equal(JSON.parse(String(options.body)).store, false);
-    return Response.json({ choices: [{ message: { content: JSON.stringify(reviewLocally(files)) } }] });
+    assert.equal(String(url), "https://api.anthropic.com/v1/messages");
+    const headers = new Headers(options.headers);
+    assert.equal(headers.get("x-api-key"), env.ANTHROPIC_API_KEY);
+    assert.equal(headers.get("anthropic-version"), "2023-06-01");
+    const body = JSON.parse(String(options.body));
+    assert.equal(body.model, "claude-haiku-5-5");
+    assert.equal(body.tool_choice.name, "submit_review");
+    assert.doesNotMatch(String(options.body), /synthetic-test-credential/);
+    return Response.json({
+      content: [{ type: "tool_use", id: "toolu_test", name: "submit_review", input: reviewLocally(files) }],
+    });
   });
   const headers = { "cf-connecting-ip": "192.0.2.1" };
   const input = { mode: "files", files };
@@ -114,10 +123,10 @@ test("AI reviews require explicit selection and a successful quota reservation",
     assert.equal(report.mode, "built-in");
     assert.match(report.notice, notice);
   }
-  assert.equal(requests.filter((url) => url.includes("openai.com")).length, 0);
+  assert.equal(requests.filter((url) => url.includes("anthropic.com")).length, 0);
 
   outcome = "allowed";
   const report = await (await analyze({ ...input, reviewer: "ai" }, headers)).json();
-  assert.equal(report.mode, "openai");
-  assert.equal(requests.at(-1), "https://api.openai.com/v1/chat/completions");
+  assert.equal(report.mode, "claude");
+  assert.equal(requests.at(-1), "https://api.anthropic.com/v1/messages");
 });

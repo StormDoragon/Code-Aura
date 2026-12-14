@@ -8,7 +8,7 @@ export default function PrivacyPage() {
     <main className="information" id="main">
       <h1>Privacy</h1>
       <h2>Code you submit</h2>
-      <p>CodeAura processes the files you select to produce a report. For GitHub reviews, it reads those files through GitHub. If you choose the AI reviewer when available, CodeAura sends the selected file names and contents to its AI provider. Use the built-in reviewer to keep your source out of the AI request.</p>
+      <p>CodeAura processes the files you select to produce a report. For GitHub reviews, it reads those files through GitHub. If you choose a Claude review when that option is available, CodeAura sends the selected file names and contents to Anthropic. Use the built-in reviewer to keep your source out of that request.</p>
       <h2>Reports and public links</h2>
       <p>Recent scores stay in this browser. The current detailed report is kept for this browser tab. A shared link includes the date, file count, languages, and scores. Anyone who gets that link can open it.</p>
       <h2>Accounts and history</h2>

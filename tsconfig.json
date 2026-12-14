@@ -35,6 +35,9 @@
     "**/*.tsx"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "cloudflare/worker.ts",
+    ".open-next",
+    ".wrangler"
   ]
 }

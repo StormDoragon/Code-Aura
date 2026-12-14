@@ -62,7 +62,7 @@ export function ShareActions({ snapshot }: { snapshot: Snapshot }) {
           </div>
           <p className="share-status" role="status">{status}</p>
           <div className="share-links">
-            <a className="button secondary compact" href={"https://twitter.com/intent/tweet?" + xShare} target="_blank" rel="noreferrer">
+            <a className="button secondary compact" href={"https://x.com/intent/post?" + xShare} target="_blank" rel="noreferrer">
               Share on X <ArrowUpRight size={14} aria-hidden="true" />
             </a>
             <a className="button secondary compact" href={"https://www.linkedin.com/sharing/share-offsite/?" + linkedInShare} target="_blank" rel="noreferrer">
