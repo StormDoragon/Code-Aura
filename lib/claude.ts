@@ -86,11 +86,21 @@ const system = [
 
 export const claudeModel = "claude-haiku-5-5";
 const maxOutputTokens = 1800;
+const framingBytes = 8192;
+const longContextTokens = 100_000;
 // Nanodollars. VibeBoard’s monthly budget is $10, which is 10_000_000_000.
-// Counting one token per byte overestimates the real bill several times over.
-// Claude Haiku 5.5 list price is $0.10 per million input tokens and $0.50 per million output tokens.
-const inputNanosPerToken = 100;
-const outputNanosPerToken = 500;
+// One byte of the finished request counts as one token, which overestimates the real bill.
+// Haiku 5.5 is $0.10 / $0.50 per million tokens until 100,000 prompt tokens, then $0.50 / $2.50.
+const shortInputNanos = 100;
+const shortOutputNanos = 500;
+const longInputNanos = 500;
+const longOutputNanos = 2500;
+
+export function claudeCharge(body: string) {
+  const promptTokens = byteLength(body) + framingBytes;
+  const long = promptTokens > longContextTokens;
+  return promptTokens * (long ? longInputNanos : shortInputNanos) + maxOutputTokens * (long ? longOutputNanos : shortOutputNanos);
+}
 
 export function claudeEnabled() {
   return process.env.CODEAURA_AI_ENABLED === "1" && Boolean(process.env.ANTHROPIC_API_KEY?.trim());
@@ -109,8 +119,7 @@ export function claudeRequest(files: SourceFile[]) {
     }],
     tool_choice: { type: "tool", name: "submit_review" },
   });
-  const charge = (byteLength(body) + 8192) * inputNanosPerToken + maxOutputTokens * outputNanosPerToken;
-  return { body, charge };
+  return { body, charge: claudeCharge(body) };
 }
 
 export async function reviewWithClaude(files: SourceFile[], body: string): Promise<ReviewBody> {

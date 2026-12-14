@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { POST } from "../app/api/analyze/route";
 import { GET as shareCard } from "../app/share/card/route";
 import { clearVisitorQuota, reserveReview } from "../lib/ai-quota";
-import { claudeEnabled } from "../lib/claude";
+import { claudeCharge, claudeEnabled, claudeRequest } from "../lib/claude";
 import { nextDailyCount } from "../lib/daily-quota";
 import { networkAddress } from "../lib/network";
 import { shareMetadata, siteMetadata } from "../lib/preview";
@@ -27,6 +27,17 @@ function claudeReply() {
     content: [{ type: "tool_use", id: "toolu_test", name: "submit_review", input: reviewLocally(files) }],
   });
 }
+
+test("Claude reservations use the higher price once the prompt bound passes 100,000 tokens", () => {
+  const short = "x".repeat(1000);
+  assert.equal(claudeCharge(short), (1000 + 8192) * 100 + 1800 * 500);
+  const long = "x".repeat(100_000);
+  assert.equal(claudeCharge(long), (100_000 + 8192) * 500 + 1800 * 2500);
+  const escaped = claudeRequest([{ path: "a.ts", code: "\\".repeat(110_000) }]);
+  assert.ok(new TextEncoder().encode(escaped.body).length + 8192 > 100_000);
+  assert.equal(escaped.charge, claudeCharge(escaped.body));
+  assert.ok(escaped.charge < 10_000_000_000);
+});
 
 test("the daily counter resets on the next UTC day and stops at the limit", () => {
   const first = nextDailyCount(undefined, "2026-12-14", 1);
